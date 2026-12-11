@@ -1,30 +1,19 @@
-# # from django.shortcuts import render
-
-# from rest_framework import generics
-# from .models import Product
-# from .serializers import ProductSerializer
-
-# # List all products with images
-# class ProductListView(generics.ListAPIView):
-#     queryset = Product.objects.all().order_by('-created_at')
-#     serializer_class = ProductSerializer
-
-# # Retrieve a single product with images
-# class ProductDetailView(generics.RetrieveAPIView):
-#     queryset = Product.objects.all()
-#     serializer_class = ProductSerializer
-
 from rest_framework import viewsets
-from .models import Product, ProductImage
-from .serializers import ProductSerializer, ProductImageSerializer
+from rest_framework.permissions import AllowAny
 
-class ProductViewSet(viewsets.ModelViewSet):
+from .models import Product
+from .serializers import ProductSerializer
+
+
+class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    A viewset that provides CRUD operations for Products
+    Public API for browsing and retrieving products.
+
+    Product management is restricted to Django Admin.
     """
-    queryset = Product.objects.all().order_by('-created_at')
+
     serializer_class = ProductSerializer
+    permission_classes = [AllowAny]
 
-# class ProductImageViewSet(viewsets.ModelViewSet):
-#     queryset = ProductImage.objects.all()
-#     serializer_class = ProductImageSerializer
+    def get_queryset(self):
+        return Product.objects.prefetch_related("images")
