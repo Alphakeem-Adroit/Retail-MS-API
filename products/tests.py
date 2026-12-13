@@ -1464,65 +1464,52 @@ class CatalogueAdminTests(APITestCase):
             response.url,
         )
 
-        def test_category_deactivation_updates_timestamp(self):
-            previous_timestamp = timezone.now() - timedelta(days=1)
-
-            Category.objects.filter(
-                pk=self.category.pk,
-            ).update(
-                updated_at=previous_timestamp,
-            )
-
-            response = self.client.post(
-                self.category_admin_url,
-                {
-                    "action": "deactivate_categories",
-                    "_selected_action": [self.category.pk],
-                },
-            )
-
-            self.assertEqual(
-                response.status_code,
-                status.HTTP_302_FOUND,
-            )
-
-            self.category.refresh_from_db()
-
-            self.assertFalse(self.category.is_active)
-
-            self.assertGreater(
-                self.category.updated_at,
-                previous_timestamp,
-            )
-
-        def test_category_activation_updates_timestamp(self):
-            previous_timestamp = timezone.now() - timedelta(days=1)
-
-            Category.objects.filter(
-                pk=self.category.pk,
-            ).update(
-                is_active=False,
-                updated_at=previous_timestamp,
-            )
-
-            response = self.client.post(
-                self.category_admin_url,
-                {
-                    "action": "activate_categories",
-                    "_selected_action": [self.category.pk],
-                },
-            )
-
-            self.assertEqual(
-                response.status_code,
-                status.HTTP_302_FOUND,
-            )
-
-            self.category.refresh_from_db()
-
-            self.assertTrue(self.category.is_active)
-
-            self.assertGreater(
-                self.category.updated_at,
-                previous_timestamp,
-            )
+    def test_category_deactivation_updates_timestamp(self):
+        previous_timestamp = timezone.now() - timedelta(days=1)
+        Category.objects.filter(
+            pk=self.category.pk,
+        ).update(
+            updated_at=previous_timestamp,
+        )
+        response = self.client.post(
+            self.category_admin_url,
+            {
+                "action": "deactivate_categories",
+                "_selected_action": [self.category.pk],
+            },
+        )
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_302_FOUND,
+        )
+        self.category.refresh_from_db()
+        self.assertFalse(self.category.is_active)
+        self.assertGreater(
+            self.category.updated_at,
+            previous_timestamp,
+        )
+    def test_category_activation_updates_timestamp(self):
+        previous_timestamp = timezone.now() - timedelta(days=1)
+        Category.objects.filter(
+            pk=self.category.pk,
+        ).update(
+            is_active=False,
+            updated_at=previous_timestamp,
+        )
+        response = self.client.post(
+            self.category_admin_url,
+            {
+                "action": "activate_categories",
+                "_selected_action": [self.category.pk],
+            },
+        )
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_302_FOUND,
+        )
+        self.category.refresh_from_db()
+        self.assertTrue(self.category.is_active)
+        self.assertGreater(
+            self.category.updated_at,
+            previous_timestamp,
+        )
