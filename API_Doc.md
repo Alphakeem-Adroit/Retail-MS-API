@@ -1,160 +1,208 @@
-# Retail Management System - API Documentation
+# Retail Catalogue API Documentation
 
-This documentation covers the **public REST API** for managing and fetching products with multiple images.  
-The API is built with **Django REST Framework** and is read-only for public access.
+## Overview
 
----
+The Retail Catalogue API provides a public, read-only
+product catalogue for businesses that want to showcase
+products without implementing a full e-commerce checkout
+system.
+
+Catalogue management is performed through the secured
+Django administration interface.
 
 ## Base URL
 
-```
+Development:
 
-[http://127.0.0.1:8000/api/](http://127.0.0.1:8000/api/)
+http://127.0.0.1:8000/api/
 
-```
+## Authentication
 
-All endpoints are prefixed with `/api/`.
+Public catalogue endpoints do not require authentication.
 
----
+Administrative operations require an authenticated staff
+account with the appropriate Django permissions.
+
+Public API consumers cannot create, update or delete
+products and categories.
 
 ## Endpoints
 
-### 1. List All Products
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | /api/products/ | List products |
+| GET | /api/products/{id}/ | Retrieve product by ID |
+| GET | /api/products/by-slug/{slug}/ | Retrieve product by slug |
+| GET | /api/categories/ | List active categories |
+| GET | /api/categories/{slug}/ | Retrieve active category |
 
-**Request**
+## Product Listing
 
-```
+GET /api/products/
 
-GET /products/
+Returns a paginated list of products belonging to active
+categories.
 
-```
+### Query Parameters
 
-**Description:**  
-Fetches a list of all products, including their multiple images, title, description, category, price, and creation date.
+| Parameter | Description | Example |
+|-----------|-------------|---------|
+| search | Search title, description and category name | Dell |
+| category | Filter by category slug | laptops |
+| min_price | Minimum inclusive price | 100000 |
+| max_price | Maximum inclusive price | 500000 |
+| status | Product availability | available |
+| ordering | Product ordering | -price |
+| page | Page number | 2 |
+| page_size | Products per page | 10 |
 
-**Response Example**
+### Supported Availability Values
 
-```json
-[
-  {
-    "id": 1,
-    "title": "Wireless Headphones",
-    "description": "High-quality sound and comfort",
-    "price": "99.99",
-    "category": "Electronics",
-    "created_at": "2025-12-04T20:00:00Z",
-    "images": [
-      {
-        "id": 1,
-        "image": "http://127.0.0.1:8000/media/products/headphone1.jpg"
-      },
-      {
-        "id": 2,
-        "image": "http://127.0.0.1:8000/media/products/headphone2.jpg"
-      }
-    ]
-  }
-]
-```
+- available
+- sold_out
 
----
+### Supported Ordering Values
 
-### 2. Retrieve a Single Product
+- created_at
+- -created_at
+- price
+- -price
+- title
+- -title
 
-**Request**
+Default ordering is newest products first.
 
-```
-GET /products/<id>/
-```
+Product IDs are used as secondary ordering fields to
+ensure deterministic results when primary ordering
+values are identical.
 
-**Description:**
-Fetches a single product by its `id` along with all associated images.
+### Pagination
 
-**URL Parameters**
+- Default page size: 20
+- Maximum page size: 100
+- Invalid or nonexistent pages return HTTP 404.
 
-| Parameter | Type | Description       |
-| --------- | ---- | ----------------- |
-| id        | int  | ID of the product |
+### Example Request
 
-**Response Example**
+GET /api/products/?category=laptops&status=available&ordering=-price&page_size=10
 
-```json
+### Example Response
+
 {
-  "id": 1,
-  "title": "Wireless Headphones",
-  "description": "High-quality sound and comfort",
-  "price": "99.99",
-  "category": "Electronics",
-  "created_at": "2025-12-04T20:00:00Z",
-  "images": [
-    {
-      "id": 1,
-      "image": "http://127.0.0.1:8000/media/products/headphone1.jpg"
-    },
-    {
-      "id": 2,
-      "image": "http://127.0.0.1:8000/media/products/headphone2.jpg"
-    }
-  ]
+    "count": 1,
+    "next": null,
+    "previous": null,
+    "results": [
+        {
+            "id": 1,
+            "title": "Dell Latitude 5420",
+            "slug": "dell-latitude-5420",
+            "description": "Business laptop with 16GB RAM.",
+            "price": "450000.00",
+            "category": {
+                "id": 1,
+                "name": "Laptops",
+                "slug": "laptops",
+                "description": ""
+            },
+            "status": "available",
+            "created_at": "2026-12-14T10:00:00Z",
+            "images": []
+        }
+    ]
 }
-```
 
----
+## Product Details
 
-### 3. (Admin-only) Create / Manage Products
+Products can be retrieved using either their numerical
+ID or their unique slug.
 
-**URL:**
+GET /api/products/1/
 
-```
-http://127.0.0.1:8000/admin/
-```
+GET /api/products/by-slug/dell-latitude-5420/
 
-**Description:**
-All product and image management is done via the **Django Admin panel**. Admins can:
+Product slugs are automatically generated during normal
+model creation and remain unchanged when titles are edited.
 
-* Create products
-* Upload multiple images per product
-* Edit or delete products and images
+Catalogue search and filtering parameters do not affect
+individual product retrieval.
 
-> Note: There is no public API endpoint for creating products or images. All modifications are handled by the admin.
+Products belonging to inactive categories are not
+accessible through public endpoints.
 
----
+## Categories
 
-## Media Files
+GET /api/categories/
 
-* Uploaded images are stored at:
+Returns an unpaginated list of active categories.
 
-```
-http://127.0.0.1:8000/media/products/<filename>
-```
+GET /api/categories/laptops/
 
-* Example:
+Returns an individual active category.
 
-```
-http://127.0.0.1:8000/media/products/headphone1.jpg
-```
+Inactive categories return HTTP 404 when requested
+directly.
 
-* Ensure that `MEDIA_URL` and `MEDIA_ROOT` are correctly configured in `settings.py` for development:
+## Validation
 
-```python
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
-```
+The API rejects:
 
----
+- Negative price filter values.
+- Invalid numeric price values.
+- Unsupported availability values.
+- Minimum prices greater than maximum prices.
+- Prices exceeding the supported decimal precision.
 
-## Notes
+Unknown category filters and unmatched search terms
+return empty paginated results.
 
-* No authentication is required for **public GET requests**.
-* Admin must use Django admin panel for **CRUD operations**.
-* Responses include all images linked to a product as an array of objects.
-* All prices are returned as strings to preserve decimal precision.
+## HTTP Status Codes
 
----
+| Status | Description |
+|--------|-------------|
+| 200 | Successful request |
+| 400 | Invalid filter parameters |
+| 404 | Resource or page not found |
+| 405 | HTTP method not allowed |
+| 500 | Unexpected server error |
 
-## Future Improvements
+## Administration
 
-* Adding **search and filter endpoints** by category or price range.
-* Adding **WhatsApp contact integration** for each product.
-* Adding **authentication for API write access** (optional).
-* Moving media storage to cloud (e.g., S3 or Cloudinary) for production.
+The Django administration interface supports:
+
+- Product creation and editing.
+- Category creation and editing.
+- Multiple product images.
+- Product image previews.
+- Product and category searching.
+- Bulk product availability updates.
+- Bulk category activation and deactivation.
+- Product and image counts.
+- Read-only product slugs.
+
+## Data Integrity
+
+The database enforces:
+
+- Unique product slugs.
+- Unique category names and slugs.
+- Non-negative product prices.
+- Valid product availability statuses.
+- Required product-category relationships.
+
+Categories referenced by products are protected against
+deletion.
+
+Deleting a product cascades to its associated product
+image database records.
+
+## Testing
+
+Run the complete automated test suite:
+
+    python manage.py test -v 2
+
+The current suite contains 75 automated tests covering
+public API behaviour, model constraints, category
+visibility, slug generation, filtering, pagination,
+ordering and administrative access.

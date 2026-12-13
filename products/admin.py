@@ -3,6 +3,7 @@ from django.db.models import Count
 from django.utils.html import format_html
 
 from .models import Category, Product, ProductImage
+from django.utils import timezone
 
 
 @admin.register(Category)
@@ -100,7 +101,10 @@ class CategoryAdmin(admin.ModelAdmin):
     def activate_categories(self, request, queryset):
         updated = queryset.filter(
             is_active=False,
-        ).update(is_active=True)
+        ).update(
+            is_active=True,
+            updated_at=timezone.now(),
+        )
 
         self.message_user(
             request,
@@ -115,7 +119,10 @@ class CategoryAdmin(admin.ModelAdmin):
     def deactivate_categories(self, request, queryset):
         updated = queryset.filter(
             is_active=True,
-        ).update(is_active=False)
+        ).update(
+            is_active=False,
+            updated_at=timezone.now(),
+        )
 
         self.message_user(
             request,
