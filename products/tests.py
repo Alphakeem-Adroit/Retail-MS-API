@@ -51,10 +51,15 @@ class ProductAPITests(APITestCase):
             status.HTTP_200_OK,
         )
 
-        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data["count"], 1)
 
         self.assertEqual(
-            response.data[0]["title"],
+            len(response.data["results"]),
+            1,
+        )
+
+        self.assertEqual(
+            response.data["results"][0]["title"],
             self.product.title,
         )
 
@@ -342,7 +347,7 @@ class CategoryAPITests(APITestCase):
 
         product_ids = [
             product["id"]
-            for product in response.data
+            for product in response.data["results"]
         ]
 
         self.assertIn(
@@ -634,12 +639,17 @@ class ProductFilterTests(APITestCase):
 
         actual_ids = {
             product["id"]
-            for product in response.data
+            for product in response.data["results"]
         }
 
         self.assertEqual(
             actual_ids,
             set(expected_ids),
+        )
+
+        self.assertEqual(
+            response.data["count"],
+            len(expected_ids),
         )
 
     def test_filter_by_category(self):
@@ -864,3 +874,328 @@ class ProductFilterTests(APITestCase):
             response.data["id"],
             self.dell.pk,
         )
+
+
+class ProductPaginationOrderingTests(APITestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.create(
+            name="Laptops",
+            slug="laptops",
+        )
+
+        cls.products = []
+
+        for number in range(1, 26):
+            product = Product.objects.create(
+                title=f"Laptop {number:02d}",
+                description="Business laptop.",
+                price=Decimal(number * 10000),
+                category=cls.category,
+            )
+
+            cls.products.append(product)
+
+    def setUp(self):
+        self.url = reverse("product-list")
+
+    def test_default_page_size(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(response.data["count"], 25)
+
+        self.assertEqual(
+            len(response.data["results"]),
+            20,
+        )
+
+        self.assertIsNotNone(response.data["next"])
+        self.assertIsNone(response.data["previous"])
+
+    def test_second_page(self):
+        response = self.client.get(
+            self.url,
+            {"page": 2},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(
+            len(response.data["results"]),
+            5,
+        )
+
+        self.assertIsNone(response.data["next"])
+        self.assertIsNotNone(response.data["previous"])
+
+    def test_custom_page_size(self):
+        response = self.client.get(
+            self.url,
+            {"page_size": 5},
+        )
+
+        self.assertEqual(
+            len(response.data["results"]),
+            5,
+        )
+
+    def test_maximum_page_size(self):
+        for number in range(26, 106):
+            Product.objects.create(
+                title=f"Laptop {number:03d}",
+                description="Business laptop.",
+                price=Decimal("100000.00"),
+                category=self.category,
+            )
+
+        response = self.client.get(
+            self.url,
+            {"page_size": 500},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(response.data["count"], 105)
+
+        self.assertEqual(
+            len(response.data["results"]),
+            100,
+        )
+
+    def test_invalid_page_returns_404(self):
+        response = self.client.get(
+            self.url,
+            {"page": 999},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_ordering_by_lowest_price(self):
+        response = self.client.get(
+            self.url,
+            {"ordering": "price"},
+        )
+
+        prices = [
+            Decimal(product["price"])
+            for product in response.data["results"]
+        ]
+
+        self.assertEqual(prices, sorted(prices))
+
+    def test_ordering_by_highest_price(self):
+        response = self.client.get(
+            self.url,
+            {"ordering": "-price"},
+        )
+
+        prices = [
+            Decimal(product["price"])
+            for product in response.data["results"]
+        ]
+
+        self.assertEqual(
+            prices,
+            sorted(prices, reverse=True),
+        )
+
+    def test_ordering_by_title(self):
+        response = self.client.get(
+            self.url,
+            {"ordering": "title"},
+        )
+
+        titles = [
+            product["title"]
+            for product in response.data["results"]
+        ]
+
+        self.assertEqual(titles, sorted(titles))
+
+    def test_reverse_title_ordering(self):
+        response = self.client.get(
+            self.url,
+            {"ordering": "-title"},
+        )
+
+        titles = [
+            product["title"]
+            for product in response.data["results"]
+        ]
+
+        self.assertEqual(
+            titles,
+            sorted(titles, reverse=True),
+        )
+
+    def test_default_ordering_is_newest_first(self):
+        response = self.client.get(self.url)
+
+        expected_ids = list(
+            Product.objects.order_by(
+                "-created_at",
+                "-id",
+            ).values_list("id", flat=True)[:20]
+        )
+
+        actual_ids = [
+            product["id"]
+            for product in response.data["results"]
+        ]
+
+        self.assertEqual(actual_ids, expected_ids)
+
+    def test_oldest_products_first(self):
+        response = self.client.get(
+            self.url,
+            {"ordering": "created_at"},
+        )
+
+        expected_ids = list(
+            Product.objects.order_by(
+                "created_at",
+                "-id",
+            ).values_list("id", flat=True)[:20]
+        )
+
+        actual_ids = [
+            product["id"]
+            for product in response.data["results"]
+        ]
+
+        self.assertEqual(actual_ids, expected_ids)
+
+    def test_equal_prices_have_deterministic_order(self):
+        Product.objects.update(
+            price=Decimal("100000.00")
+        )
+
+        response = self.client.get(
+            self.url,
+            {"ordering": "price"},
+        )
+
+        actual_ids = [
+            product["id"]
+            for product in response.data["results"]
+        ]
+
+        expected_ids = sorted(
+            [product.pk for product in self.products],
+            reverse=True,
+        )[:20]
+
+        self.assertEqual(actual_ids, expected_ids)
+
+    def test_pages_do_not_contain_duplicate_products(self):
+        Product.objects.update(
+            price=Decimal("100000.00")
+        )
+
+        first_page = self.client.get(
+            self.url,
+            {
+                "ordering": "price",
+                "page": 1,
+            },
+        )
+
+        second_page = self.client.get(
+            self.url,
+            {
+                "ordering": "price",
+                "page": 2,
+            },
+        )
+
+        first_ids = {
+            product["id"]
+            for product in first_page.data["results"]
+        }
+
+        second_ids = {
+            product["id"]
+            for product in second_page.data["results"]
+        }
+
+        self.assertFalse(
+            first_ids.intersection(second_ids)
+        )
+
+        self.assertEqual(
+            len(first_ids.union(second_ids)),
+            25,
+        )
+
+    def test_filtering_sorting_and_pagination_work_together(self):
+        response = self.client.get(
+            self.url,
+            {
+                "category": "laptops",
+                "min_price": "100000",
+                "max_price": "200000",
+                "ordering": "-price",
+                "page_size": 3,
+            },
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(response.data["count"], 11)
+
+        prices = [
+            Decimal(product["price"])
+            for product in response.data["results"]
+        ]
+
+        self.assertEqual(
+            prices,
+            [
+                Decimal("200000.00"),
+                Decimal("190000.00"),
+                Decimal("180000.00"),
+            ],
+        )
+
+    def test_unsupported_ordering_uses_default(self):
+        response = self.client.get(
+            self.url,
+            {"ordering": "unsupported_field"},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        expected_ids = list(
+            Product.objects.order_by(
+                "-created_at",
+                "-id",
+            ).values_list("id", flat=True)[:20]
+        )
+
+        actual_ids = [
+            product["id"]
+            for product in response.data["results"]
+        ]
+
+        self.assertEqual(actual_ids, expected_ids)

@@ -9,6 +9,8 @@ from rest_framework.response import Response
 
 from .filters import ProductFilter
 from .models import Category, Product
+from .ordering import ProductOrderingFilter
+from .pagination import ProductPagination
 from .serializers import (
     CategorySerializer,
     ProductSerializer,
@@ -32,15 +34,19 @@ class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    Public product catalogue with search and filtering.
+    Public product catalogue with search, filtering,
+    sorting and pagination.
     """
 
     serializer_class = ProductSerializer
     permission_classes = [AllowAny]
 
+    pagination_class = ProductPagination
+
     filter_backends = [
         DjangoFilterBackend,
         filters.SearchFilter,
+        ProductOrderingFilter,
     ]
 
     filterset_class = ProductFilter
@@ -49,6 +55,17 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         "title",
         "description",
         "category__name",
+    ]
+
+    ordering_fields = [
+        "price",
+        "title",
+        "created_at",
+    ]
+
+    ordering = [
+        "-created_at",
+        "-id",
     ]
 
     def get_queryset(self):

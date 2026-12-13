@@ -88,6 +88,25 @@ class Product(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
 
+        indexes = [
+            models.Index(
+                fields=["-created_at", "-id"],
+                name="product_created_idx",
+            ),
+            models.Index(
+                fields=["price", "-id"],
+                name="product_price_idx",
+            ),
+            models.Index(
+                fields=["category", "-created_at", "-id"],
+                name="product_cat_created_idx",
+            ),
+            models.Index(
+                fields=["status", "-created_at", "-id"],
+                name="product_status_created_idx",
+            ),
+        ]
+
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(price__gte=0),
