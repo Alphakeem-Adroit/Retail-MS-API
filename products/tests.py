@@ -12,6 +12,8 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.db.models.deletion import ProtectedError
 
+from django.contrib.auth import get_user_model
+
 
 class ProductAPITests(APITestCase):
 
@@ -1199,3 +1201,262 @@ class ProductPaginationOrderingTests(APITestCase):
         ]
 
         self.assertEqual(actual_ids, expected_ids)
+
+
+class CatalogueAdminTests(APITestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+
+        cls.admin_user = User.objects.create_superuser(
+            username="catalogue_admin",
+            email="admin@example.com",
+            password="AdminTestPassword123!",
+        )
+
+        cls.regular_user = User.objects.create_user(
+            username="regular_user",
+            email="user@example.com",
+            password="UserTestPassword123!",
+        )
+
+        cls.category = Category.objects.create(
+            name="Laptops",
+            slug="laptops",
+        )
+
+        cls.product = Product.objects.create(
+            title="Dell Latitude 5420",
+            description="Business laptop.",
+            price=Decimal("450000.00"),
+            category=cls.category,
+            status=Product.Status.AVAILABLE,
+        )
+
+        cls.image = ProductImage.objects.create(
+            product=cls.product,
+            image="products/dell-latitude.jpg",
+        )
+
+    def setUp(self):
+        self.client.force_login(self.admin_user)
+
+        self.product_admin_url = reverse(
+            "admin:products_product_changelist"
+        )
+
+        self.category_admin_url = reverse(
+            "admin:products_category_changelist"
+        )
+
+    def test_admin_can_access_product_list(self):
+        response = self.client.get(
+            self.product_admin_url,
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertContains(
+            response,
+            self.product.title,
+        )
+
+    def test_admin_can_access_category_list(self):
+        response = self.client.get(
+            self.category_admin_url,
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertContains(
+            response,
+            self.category.name,
+        )
+
+    def test_admin_can_access_product_edit_page(self):
+        response = self.client.get(
+            reverse(
+                "admin:products_product_change",
+                args=[self.product.pk],
+            )
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertContains(
+            response,
+            self.product.slug,
+        )
+
+    def test_admin_can_mark_product_as_sold_out(self):
+        response = self.client.post(
+            self.product_admin_url,
+            {
+                "action": "mark_as_sold_out",
+                "_selected_action": [
+                    self.product.pk,
+                ],
+            },
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_302_FOUND,
+        )
+
+        self.product.refresh_from_db()
+
+        self.assertEqual(
+            self.product.status,
+            Product.Status.SOLD_OUT,
+        )
+
+    def test_admin_can_mark_product_as_available(self):
+        Product.objects.filter(
+            pk=self.product.pk,
+        ).update(
+            status=Product.Status.SOLD_OUT,
+        )
+
+        response = self.client.post(
+            self.product_admin_url,
+            {
+                "action": "mark_as_available",
+                "_selected_action": [
+                    self.product.pk,
+                ],
+            },
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_302_FOUND,
+        )
+
+        self.product.refresh_from_db()
+
+        self.assertEqual(
+            self.product.status,
+            Product.Status.AVAILABLE,
+        )
+
+    def test_admin_can_deactivate_category(self):
+        response = self.client.post(
+            self.category_admin_url,
+            {
+                "action": "deactivate_categories",
+                "_selected_action": [
+                    self.category.pk,
+                ],
+            },
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_302_FOUND,
+        )
+
+        self.category.refresh_from_db()
+
+        self.assertFalse(
+            self.category.is_active,
+        )
+
+    def test_admin_can_activate_category(self):
+        Category.objects.filter(
+            pk=self.category.pk,
+        ).update(
+            is_active=False,
+        )
+
+        response = self.client.post(
+            self.category_admin_url,
+            {
+                "action": "activate_categories",
+                "_selected_action": [
+                    self.category.pk,
+                ],
+            },
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_302_FOUND,
+        )
+
+        self.category.refresh_from_db()
+
+        self.assertTrue(
+            self.category.is_active,
+        )
+
+    def test_deactivated_category_hides_public_products(self):
+        self.client.post(
+            self.category_admin_url,
+            {
+                "action": "deactivate_categories",
+                "_selected_action": [
+                    self.category.pk,
+                ],
+            },
+        )
+
+        response = self.client.get(
+            reverse("product-list"),
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(
+            response.data["count"],
+            0,
+        )
+
+    def test_anonymous_user_cannot_access_admin(self):
+        self.client.logout()
+
+        response = self.client.get(
+            self.product_admin_url,
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_302_FOUND,
+        )
+
+        self.assertIn(
+            reverse("admin:login"),
+            response.url,
+        )
+
+    def test_regular_user_cannot_access_admin(self):
+        self.client.force_login(
+            self.regular_user,
+        )
+
+        response = self.client.get(
+            self.product_admin_url,
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_302_FOUND,
+        )
+
+        self.assertIn(
+            reverse("admin:login"),
+            response.url,
+        )
