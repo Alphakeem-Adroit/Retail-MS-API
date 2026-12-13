@@ -570,3 +570,297 @@ class ProductSlugTests(APITestCase):
                     price=Decimal("300000.00"),
                     category=self.category,
                 )
+
+
+class ProductFilterTests(APITestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.laptops = Category.objects.create(
+            name="Laptops",
+            slug="laptops",
+        )
+
+        cls.accessories = Category.objects.create(
+            name="Accessories",
+            slug="accessories",
+        )
+
+        cls.hidden_category = Category.objects.create(
+            name="Hidden Products",
+            slug="hidden-products",
+            is_active=False,
+        )
+
+        cls.dell = Product.objects.create(
+            title="Dell Latitude 5420",
+            description="Business laptop with 16GB RAM.",
+            price=Decimal("450000.00"),
+            category=cls.laptops,
+            status=Product.Status.AVAILABLE,
+        )
+
+        cls.hp = Product.objects.create(
+            title="HP EliteBook 840 G8",
+            description="Portable business computer.",
+            price=Decimal("550000.00"),
+            category=cls.laptops,
+            status=Product.Status.SOLD_OUT,
+        )
+
+        cls.mouse = Product.objects.create(
+            title="Wireless Mouse",
+            description="USB computer accessory.",
+            price=Decimal("15000.00"),
+            category=cls.accessories,
+            status=Product.Status.AVAILABLE,
+        )
+
+        cls.hidden_product = Product.objects.create(
+            title="Dell Hidden Laptop",
+            description="Hidden catalogue product.",
+            price=Decimal("300000.00"),
+            category=cls.hidden_category,
+        )
+
+    def setUp(self):
+        self.url = reverse("product-list")
+
+    def assert_product_ids(self, response, expected_ids):
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        actual_ids = {
+            product["id"]
+            for product in response.data
+        }
+
+        self.assertEqual(
+            actual_ids,
+            set(expected_ids),
+        )
+
+    def test_filter_by_category(self):
+        response = self.client.get(
+            self.url,
+            {"category": "laptops"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.dell.pk, self.hp.pk],
+        )
+
+    def test_filter_by_minimum_price(self):
+        response = self.client.get(
+            self.url,
+            {"min_price": "450000"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.dell.pk, self.hp.pk],
+        )
+
+    def test_filter_by_maximum_price(self):
+        response = self.client.get(
+            self.url,
+            {"max_price": "450000"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.dell.pk, self.mouse.pk],
+        )
+
+    def test_filter_by_price_range(self):
+        response = self.client.get(
+            self.url,
+            {
+                "min_price": "400000",
+                "max_price": "500000",
+            },
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.dell.pk],
+        )
+
+    def test_filter_by_availability(self):
+        response = self.client.get(
+            self.url,
+            {"status": "available"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.dell.pk, self.mouse.pk],
+        )
+
+    def test_search_by_title(self):
+        response = self.client.get(
+            self.url,
+            {"search": "Dell"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.dell.pk],
+        )
+
+    def test_search_by_description(self):
+        response = self.client.get(
+            self.url,
+            {"search": "16GB RAM"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.dell.pk],
+        )
+
+    def test_search_by_category_name(self):
+        response = self.client.get(
+            self.url,
+            {"search": "Accessories"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.mouse.pk],
+        )
+
+    def test_search_is_case_insensitive(self):
+        response = self.client.get(
+            self.url,
+            {"search": "dELL"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.dell.pk],
+        )
+
+    def test_combined_filters(self):
+        response = self.client.get(
+            self.url,
+            {
+                "category": "laptops",
+                "min_price": "400000",
+                "max_price": "600000",
+                "status": "available",
+                "search": "Dell",
+            },
+        )
+
+        self.assert_product_ids(
+            response,
+            [self.dell.pk],
+        )
+
+    def test_invalid_price_returns_400(self):
+        response = self.client.get(
+            self.url,
+            {"min_price": "invalid"},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    def test_negative_price_returns_400(self):
+        response = self.client.get(
+            self.url,
+            {"min_price": "-100"},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    def test_invalid_price_range_returns_400(self):
+        response = self.client.get(
+            self.url,
+            {
+                "min_price": "600000",
+                "max_price": "100000",
+            },
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.assertIn(
+            "max_price",
+            response.data,
+        )
+
+    def test_invalid_status_returns_400(self):
+        response = self.client.get(
+            self.url,
+            {"status": "invalid"},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    def test_unknown_category_returns_empty_list(self):
+        response = self.client.get(
+            self.url,
+            {"category": "unknown-category"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [],
+        )
+
+    def test_unmatched_search_returns_empty_list(self):
+        response = self.client.get(
+            self.url,
+            {"search": "nonexistent-product"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [],
+        )
+
+    def test_inactive_category_products_remain_hidden(self):
+        response = self.client.get(
+            self.url,
+            {"category": "hidden-products"},
+        )
+
+        self.assert_product_ids(
+            response,
+            [],
+        )
+
+    def test_detail_lookup_ignores_catalogue_filters(self):
+        response = self.client.get(
+            reverse(
+                "product-detail",
+                kwargs={"pk": self.dell.pk},
+            ),
+            {"status": "sold_out"},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(
+            response.data["id"],
+            self.dell.pk,
+        )

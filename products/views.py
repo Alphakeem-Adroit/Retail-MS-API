@@ -1,15 +1,18 @@
-from rest_framework import viewsets
-from rest_framework.permissions import AllowAny
+from django.shortcuts import get_object_or_404
 
+from django_filters.rest_framework import DjangoFilterBackend
+
+from rest_framework import filters, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from .filters import ProductFilter
 from .models import Category, Product
 from .serializers import (
     CategorySerializer,
     ProductSerializer,
 )
-from django.shortcuts import get_object_or_404
-
-from rest_framework.decorators import action
-from rest_framework.response import Response
 
 
 class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -29,11 +32,24 @@ class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    Public API for browsing products in active categories.
+    Public product catalogue with search and filtering.
     """
 
     serializer_class = ProductSerializer
     permission_classes = [AllowAny]
+
+    filter_backends = [
+        DjangoFilterBackend,
+        filters.SearchFilter,
+    ]
+
+    filterset_class = ProductFilter
+
+    search_fields = [
+        "title",
+        "description",
+        "category__name",
+    ]
 
     def get_queryset(self):
         return (
@@ -42,6 +58,12 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             .select_related("category")
             .prefetch_related("images")
         )
+
+    def filter_queryset(self, queryset):
+        if self.action == "list":
+            return super().filter_queryset(queryset)
+
+        return queryset
 
     @action(
         detail=False,
