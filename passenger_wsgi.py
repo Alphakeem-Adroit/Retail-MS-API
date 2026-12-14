@@ -15,5 +15,5 @@ if os.path.exists(VENV_PATH):
         exec(f.read(), dict(__file__=VENV_PATH))
 
 # --- Start WSGI application ---
-from django.core.wsgi import get_wsgi_application
+from django.core.wsgi import get_wsgi_application  # noqa: E402
 application = get_wsgi_application()

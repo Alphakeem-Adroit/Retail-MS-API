@@ -32,3 +32,18 @@ htmlcov/
 # Operating systems
 .DS_Store
 Thumbs.db
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Test coverage
+.coverage
+.coverage.*
+htmlcov/
+
+# Linting cache
+.ruff_cache/
+
+# Test cache
+.pytest_cache/

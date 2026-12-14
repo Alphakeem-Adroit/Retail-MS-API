@@ -62,13 +62,23 @@ INSTALLED_APPS = [
     'products',
     'django_filters',
     'rest_framework',
+    'drf_spectacular',
 ]
 
 
 REST_FRAMEWORK = {
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "retail_ms.errors.api_exception_handler",
+    "DEFAULT_THROTTLE_RATES": {"catalogue": os.getenv("CATALOGUE_RATE", "600/min")},
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Retail Catalogue API",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
 }
 
 MIDDLEWARE = [

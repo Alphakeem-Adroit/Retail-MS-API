@@ -2,7 +2,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import IntegrityError, models, router, transaction
 from django.utils.text import slugify
 
 
@@ -138,15 +138,24 @@ class Product(models.Model):
         return slug
 
     def save(self, *args, **kwargs):
-        if not self.slug:
-            self.slug = self.generate_unique_slug()
+        if self.slug:
+            return super().save(*args, **kwargs)
 
-            if kwargs.get("update_fields") is not None:
-                kwargs["update_fields"] = set(
-                    kwargs["update_fields"]
-                ) | {"slug"}
-
-        super().save(*args, **kwargs)
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"slug"}
+        self.slug = self.generate_unique_slug()
+        for attempt in range(3):
+            try:
+                with transaction.atomic(using=using):
+                    return super().save(*args, **kwargs)
+            except IntegrityError as exc:
+                # MySQL duplicate-key error; only retry slug collisions.
+                if (not exc.args or exc.args[0] != 1062
+                        or "slug" not in str(exc).lower() or attempt == 2):
+                    raise
+                base = (slugify(self.title) or "product")[:242]
+                self.slug = f"{base}-{uuid4().hex[:12]}"
 
     def __str__(self):
         return self.title

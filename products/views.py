@@ -6,6 +6,8 @@ from rest_framework import filters, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from drf_spectacular.utils import extend_schema
 
 from .filters import ProductFilter
 from .models import Category, Product
@@ -24,6 +26,8 @@ class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
 
     serializer_class = CategorySerializer
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "catalogue"
     lookup_field = "slug"
 
     def get_queryset(self):
@@ -40,6 +44,8 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
 
     serializer_class = ProductSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "catalogue"
 
     pagination_class = ProductPagination
 
@@ -82,6 +88,7 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
 
         return queryset
 
+    @extend_schema(responses=ProductSerializer, filters=False)
     @action(
         detail=False,
         methods=["get"],
